@@ -35,7 +35,7 @@ if (empty($project_settings['active'])) {
 
 $user = $module->framework->getUser();
 $is_super_user = $user->isSuperUser();
-$rights = $is_super_user ? null : $user->getRights($project_id);
+$rights = $is_super_user ? null : (\REDCap::getUserRights(USERID)[strtolower(USERID)] ?? null); // includes the rights per form
 
 if (!$is_super_user && empty($rights)) {
     http_response_code(403);
@@ -152,8 +152,12 @@ foreach ($form_names as $form_name) {
         exit('Form is not valid for the specified project and events');
     }
     if (!$is_super_user) {
-        $form_perm = (int) ($rights['forms'][$form_name] ?? 0);
-        if (!in_array($form_perm, [1, 3], true)) {
+        // View & edit. REDCap stores 130 and up for it since the per-form delete right exists; 1 and 3 are the old values.
+        $form_right = $rights['forms'][$form_name] ?? '';
+        $can_edit = method_exists('\UserRights', 'hasDataViewingRights')
+            ? \UserRights::hasDataViewingRights($form_right, 'view-edit')
+            : in_array((string) $form_right, ['1', '3'], true);
+        if (!$can_edit) {
             http_response_code(403);
             exit('Insufficient form edit rights');
         }
