@@ -111,14 +111,12 @@ if ($delete_source_data && !$is_super_user && empty($rights['record_delete'])) {
 }
 
 // Validate both events belong to this project.
-$event_query = $module->framework->createQuery();
-$event_query->add(
+$event_result = $module->query(
     'SELECT em.event_id FROM redcap_events_metadata em
      INNER JOIN redcap_events_arms ea ON ea.arm_id = em.arm_id
      WHERE ea.project_id = ? AND em.event_id IN (?, ?)',
     [$project_id, $source_event_id, $target_event_id]
 );
-$event_result = $event_query->execute();
 $valid_event_ids = [];
 while ($row = $event_result->fetch_assoc()) {
     $valid_event_ids[(int) $row['event_id']] = true;
@@ -129,19 +127,17 @@ if (!isset($valid_event_ids[$source_event_id], $valid_event_ids[$target_event_id
 }
 
 // Validate all forms belong to this project and are designated on both source and target events.
-$form_query = $module->framework->createQuery();
-$form_query->add(
-    'SELECT ef.event_id, ef.form_name
+$form_placeholders = implode(',', array_fill(0, count($form_names), '?'));
+$form_result = $module->query(
+    "SELECT ef.event_id, ef.form_name
      FROM redcap_events_forms ef
      INNER JOIN redcap_events_metadata em ON em.event_id = ef.event_id
      INNER JOIN redcap_events_arms ea ON ea.arm_id = em.arm_id
      INNER JOIN redcap_metadata m ON m.project_id = ea.project_id AND m.form_name = ef.form_name
-     WHERE ea.project_id = ? AND ef.event_id IN (?, ?)',
-    [$project_id, $source_event_id, $target_event_id]
+     WHERE ea.project_id = ? AND ef.event_id IN (?, ?) AND ef.form_name IN ($form_placeholders)
+     GROUP BY ef.event_id, ef.form_name",
+    array_merge([$project_id, $source_event_id, $target_event_id], $form_names)
 );
-$form_query->add('AND')->addInClause('ef.form_name', $form_names);
-$form_query->add('GROUP BY ef.event_id, ef.form_name');
-$form_result = $form_query->execute();
 
 $forms_by_event = [
     $source_event_id => [],
