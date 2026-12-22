@@ -54,7 +54,7 @@ class ExternalModule extends AbstractExternalModule {
     }
 
     function moveEvent($source_event_id, $target_event_id, $record_id = NULL, $project_id = NULL, $form_names = NULL, $delete_source_data = true) {
-        $record_id = $record_id ?: ( ($this->framework->getRecordId()) ?: NULL ); // return in place of NULL causes errors
+        $record_id = $record_id ?? ($this->framework->getRecordId() ?: null); // keep the record that was checked, also when it is "0"
         $project_id = (int) ($project_id ?: ( ($this->framework->getProjectId()) ?: 0 ));
         $source_event_id = (int) $source_event_id;
         $target_event_id = (int) $target_event_id;
@@ -144,7 +144,7 @@ class ExternalModule extends AbstractExternalModule {
             // soft delete all data for each field
             array_walk_recursive($old_data[$record_id][$source_event_id], function(&$value, $key) use ($record_pk) {
                     if ($key !== $record_pk) {
-                        $value = NULL;
+                        $value = '';
                     }
                 }
             );

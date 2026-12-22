@@ -4,7 +4,7 @@
 let module = ExternalModules['MDOE'].ExternalModule;
 
 let dialogButton = $( '<i class="fas fa-truck" type="image" style="padding: 5px; cursor: pointer;"/>' );
-let modalIdentifier = "body>.ui-dialog.ui-corner-all.ui-widget.ui-dialog-buttons[role='dialog']";
+let modalIdentifier = "body>.ui-dialog.ui-corner-all.ui-widget.ui-dialog-buttons[role='dialog']:visible"; // closed dialogs stay in the page
 
 // Utility function from RedCapUtil.js that is not available
 function openLoader(target) {
@@ -238,18 +238,16 @@ function ajaxMoveEvent(sourceEventId, targetEventId, formNames = null, deleteSou
     const searchParams = new URLSearchParams(window.location.search);
     const $loaderTarget = $(modalIdentifier);
 
-    $.post({
-        url: ajaxpage,
-        data: {
-                migrating: 'event',
-                sourceEventId: sourceEventId,
-                targetEventId: targetEventId,
-                formNames: formNames,
-                recordId: searchParams.get('id'),
-                projectId: searchParams.get('pid'),
-                deleteSourceData: deleteSourceData
-              },
-        })
+    // REDCap replaces $.post with its own function(url, data), which adds the CSRF token
+    $.post(ajaxpage, {
+        migrating: 'event',
+        sourceEventId: sourceEventId,
+        targetEventId: targetEventId,
+        formNames: formNames,
+        recordId: searchParams.get('id'),
+        projectId: searchParams.get('pid'),
+        deleteSourceData: deleteSourceData
+    })
     .done(function(data) {
             let parsed = data;
             if (typeof data === 'string') {
