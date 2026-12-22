@@ -236,6 +236,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function ajaxMoveEvent(sourceEventId, targetEventId, formNames = null, deleteSourceData = false) {
     const searchParams = new URLSearchParams(window.location.search);
+    const $loaderTarget = $(modalIdentifier);
 
     $.post({
         url: ajaxpage,
@@ -250,8 +251,18 @@ function ajaxMoveEvent(sourceEventId, targetEventId, formNames = null, deleteSou
               },
         })
     .done(function(data) {
-            if (data.errors) {
-                // TODO: parse and report errors
+            let parsed = data;
+            if (typeof data === 'string') {
+                try {
+                    parsed = JSON.parse(data);
+                } catch (e) {
+                    parsed = null;
+                }
+            }
+            if (parsed && parsed.errors && (!Array.isArray(parsed.errors) || parsed.errors.length > 0)) {
+                closeLoader($loaderTarget);
+                const errorMsg = Array.isArray(parsed.errors) ? parsed.errors.join('\n') : String(parsed.errors);
+                alert('Unable to move data: ' + errorMsg);
                 return 0;
             }
             location.reload();
@@ -262,6 +273,14 @@ function ajaxMoveEvent(sourceEventId, targetEventId, formNames = null, deleteSou
             //} else {
             //    location.reload();
             //}
+        })
+    .fail(function(jqXHR, textStatus, errorThrown) {
+            closeLoader($loaderTarget);
+            const rawText = (jqXHR && typeof jqXHR.responseText === 'string') ? jqXHR.responseText.trim() : '';
+            const responseText = (rawText && rawText.indexOf('<') === -1 && rawText.length <= 300) ? rawText : '';
+            const status = jqXHR && jqXHR.status ? ' (HTTP ' + jqXHR.status + ')' : '';
+            const message = responseText || errorThrown || textStatus || 'Request failed';
+            alert('Unable to move data' + status + ': ' + message);
         });
 }
 
