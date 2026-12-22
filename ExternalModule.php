@@ -55,7 +55,12 @@ class ExternalModule extends AbstractExternalModule {
 
     function moveEvent($source_event_id, $target_event_id, $record_id = NULL, $project_id = NULL, $form_names = NULL, $delete_source_data = true) {
         $record_id = $record_id ?: ( ($this->framework->getRecordId()) ?: NULL ); // return in place of NULL causes errors
-        $project_id = $project_id ?: ( ($this->framework->getProjectId()) ?: NULL );
+        $project_id = (int) ($project_id ?: ( ($this->framework->getProjectId()) ?: 0 ));
+        $source_event_id = (int) $source_event_id;
+        $target_event_id = (int) $target_event_id;
+        if ($project_id <= 0 || $source_event_id <= 0 || $target_event_id <= 0 || !is_array($form_names) || empty($form_names)) {
+            return json_encode(['errors' => ['Invalid migration parameters']]);
+        }
         $record_pk = REDCap::getRecordIdField();
         $redcap_data_table = REDCap::getDataTable($project_id);
         // HACK: whitelist potential table names since they cannot be parameterized
@@ -81,6 +86,9 @@ class ExternalModule extends AbstractExternalModule {
         $fields = [];
         while ($row = $result->fetch_assoc()) {
             $fields[] = $row["field_name"];
+        }
+        if (empty($fields)) {
+            return json_encode(['errors' => ['No fields found for the selected event and forms']]);
         }
 
         $get_data = [
@@ -123,6 +131,9 @@ class ExternalModule extends AbstractExternalModule {
 
         // get record for selected event, swap source_event_id for target_event_id
         $old_data = REDCap::getData($get_data);
+        if (!isset($old_data[$record_id][$source_event_id])) {
+            return json_encode(['errors' => ['No source data found for the selected record and event']]);
+        }
         $new_data[$record_id][$target_event_id] = $old_data[$record_id][$source_event_id];
 
 
@@ -168,18 +179,21 @@ class ExternalModule extends AbstractExternalModule {
         REDCap::logEvent("Moved data from an event to a different event", $log_message);
 
         // TODO: parse response, use as flag for deletion
-        return json_encode($delete_response);
+        return json_encode($delete_response ?? $response);
 
         // if moving an entire event, event data is deleted via call to core JS function, deleteEventInstance which wraps \Controller\DataEntryController
         // requires POST and GET data from the record_home page
     }
 
     function forceMigrateSourceFields($get_data, $project_id, $record_id, $source_event_id, $target_event_id, $log_message) {
-        $check_old = REDCap::getData($get_data)[$record_id][$source_event_id];
+        $project_id = (int) $project_id;
+        $source_event_id = (int) $source_event_id;
+        $target_event_id = (int) $target_event_id;
+        $check_old = REDCap::getData($get_data)[$record_id][$source_event_id] ?? [];
 
         $redcap_data_table = REDCap::getDataTable($project_id);
         // HACK: whitelist potential table names since they cannot be parameterized
-        if (!preg_match("/^redcap_data\d*$/", $redcap_data_table)) return;
+        if (!preg_match("/^redcap_data\d*$/", $redcap_data_table)) return $log_message;
 
         // check for fields which did not transfer
         $revisit_fields = [];
@@ -200,7 +214,7 @@ class ExternalModule extends AbstractExternalModule {
                  AND record = ?
                  AND field_name NOT IN (?)";
 
-             $record_id_field = "'" . REDCap::getRecordIdField() . "'";
+             $record_id_field = REDCap::getRecordIdField();
              $docs_xfer_parameters = [$target_event_id, $project_id, $source_event_id, $record_id, $record_id_field];
 
              $query = $this->framework->createQuery();
@@ -211,15 +225,6 @@ class ExternalModule extends AbstractExternalModule {
 
              $revisit_fields = implode("', '", $revisit_fields);
              $log_message .= ". Forced transfer of additional field(s): " . $revisit_fields;
-              $data_table = method_exists('\REDCap', 'getDataTable') ? \REDCap::getDataTable($project_id) : "redcap_data";
-
-             $docs_xfer_sql = "UPDATE $data_table SET event_id = " . $target_event_id . "
-                 WHERE project_id = " . $project_id . "
-                 AND event_id = " . $source_event_id . "
-                 AND record = '" . $record_id . "'
-                 AND field_name NOT IN ('" . REDCap::getRecordIdField() . "')
-                 AND field_name IN (" . $revisit_fields . ");";
-             $this->framework->query($docs_xfer_sql);
         }
         return $log_message;
     }

@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded', function() {
 function ajaxMoveEvent(sourceEventId, targetEventId, formNames = null, deleteSourceData = false) {
     const searchParams = new URLSearchParams(window.location.search);
 
-    $.get({
+    $.post({
         url: ajaxpage,
         data: {
                 migrating: 'event',
